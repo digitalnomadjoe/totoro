@@ -1,0 +1,15 @@
+# local QGIS install + settings (recreate with ./setup.sh)
+flatpak/
+qgis-profile/
+*.log
+__pycache__/
+# intermediate site data (regenerate with prep_site.sh); keep the parcel outline
+data/**/*.tif
+data/**/*.gpkg
+data/**/*.aux.xml
+*.aux.xml
+# QGIS lock/backup files
+*.qgz~
+*.qgs~
+*.gpkg-wal
+*.gpkg-shm
