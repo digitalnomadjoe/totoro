@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch QGIS from this folder's private Flatpak install, keeping its profile here too.
+# Launch the QGIS desktop app (Linux) from ./flatpak, keeping its profile in ./qgis-profile. Usage: ./qgis.sh [project.qgz]
 D="$(cd "$(dirname "$0")" && pwd)"
 export FLATPAK_USER_DIR="$D/flatpak"
 mkdir -p "$D/qgis-profile"

@@ -1,0 +1,35 @@
+{
+ "epsg": 26910,
+ "dem_box": [
+  589451,
+  4522749,
+  590758,
+  4523888
+ ],
+ "imagery_box": [
+  588701,
+  4521999,
+  591508,
+  4524638
+ ],
+ "dem_source": {
+  "type": "USGS 3DEP 1 m DEM",
+  "project": "CA_NorthernCA_B22",
+  "published": "2026-03-24",
+  "tiles": [
+   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CA_NorthernCA_B22/TIFF/USGS_1M_10_x58y453_CA_NorthernCA_B22.tif",
+   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CA_NorthernCA_B22/TIFF/USGS_1M_10_x59y453_CA_NorthernCA_B22.tif"
+  ]
+ },
+ "imagery_source": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export",
+ "imagery_m_per_px": 1.0,
+ "contours": {
+  "contours_5ft": 361,
+  "contours_2ft": 879
+ },
+ "elevation_ft_range": [
+  2179.6,
+  2770.6
+ ],
+ "built": "2026-12-14"
+}

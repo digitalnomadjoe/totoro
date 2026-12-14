@@ -1,0 +1,42 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "apn": "027-310-011-000",
+    "county": "Shasta County, CA",
+    "acres": 9.65,
+    "source": "https://gis.shastacounty.gov/arcgis/rest/services/OpenData/Parcels/MapServer/0",
+    "fetched": "2026-12-14"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -121.92913381095117,
+       40.85648085895206
+      ],
+      [
+       -121.9326828893487,
+       40.856610144948924
+      ],
+      [
+       -121.93278262390481,
+       40.85542347479458
+      ],
+      [
+       -121.92921755280025,
+       40.855328823650225
+      ],
+      [
+       -121.92913381095117,
+       40.85648085895206
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

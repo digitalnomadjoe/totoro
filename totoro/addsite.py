@@ -1,47 +1,51 @@
-"""Add a prepared parcel site (prep_site.sh output) to a QField project, fully offline.
+"""Add a prepared site (totoro.site output) to a QField project, fully offline.
 
-Run inside the QGIS flatpak (see README):
-  python3 add_site.py <project_dir> <site_data_dir> <label>
-Copies data into <project_dir>/site/, adds styled layers, sets the start view to the parcel.
+add(project_dir, site_dir, label) copies the data into <project_dir>/site/, adds styled layers and sets the
+start view to the parcel. Call totoro.qgisenv.start_qgis() first.
 """
+import json
 import os
 import shutil
-import sys
 
 from qgis.core import (
-    Qgis, QgsApplication, QgsProject, QgsVectorLayer, QgsRasterLayer, QgsField,
+    Qgis, QgsMapLayer, QgsProject, QgsVectorLayer, QgsRasterLayer, QgsField,
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsReferencedRectangle,
     QgsRuleBasedRenderer, QgsLineSymbol, QgsFillSymbol, QgsPalLayerSettings,
     QgsTextFormat, QgsTextBufferSettings, QgsRuleBasedLabeling,
-    QgsDefaultValue, QgsEditorWidgetSetup, QgsAttributeEditorField, QgsLayerTreeLayer,
+    QgsDefaultValue, QgsEditorWidgetSetup, QgsAttributeEditorField,
 )
 from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtGui import QColor, QFont
 
-PROJ_DIR, SITE_DIR, LABEL = (os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3])
-QGZ = os.path.join(PROJ_DIR, "field_survey.qgz")
-OUT = os.path.join(PROJ_DIR, "site")
-FILES = ["parcel.geojson", "contours.gpkg", "imagery.tif", "hillshade.tif", "dem_ft.tif"]
+from .project import PROJECT_FILE
 
 
-def copy_data():
+def set_searchable(layer, on):
+    """QField's search bar only looks in layers flagged Searchable (Project Properties > Data Sources)."""
+    flag = getattr(QgsMapLayer, "Searchable", None) or QgsMapLayer.LayerFlag.Searchable
+    flags = layer.flags() | flag if on else layer.flags() & ~flag
+    if isinstance(flags, int):  # PyQt6 turns "& ~flag" into a plain int; Qt5 keeps the flags type
+        flags = type(flag)(flags)
+    layer.setFlags(flags)
+
+FILES = ["contours.gpkg", "imagery.tif", "hillshade.tif", "dem_ft.tif", "site.json"]
+
+
+def copy_data(SITE_DIR, OUT):
+    """Copy site data into the project. The parcel is converted GeoJSON -> GeoPackage with GDAL, which closes
+    files immediately. (A QGIS layer would keep the GeoJSON open until QGIS exits, and Windows cannot delete
+    or replace an open file.)"""
     os.makedirs(OUT, exist_ok=True)
     for f in FILES:
         shutil.copy2(os.path.join(SITE_DIR, f), os.path.join(OUT, f))
-    # parcel as GeoPackage (GeoJSON is read-only-ish and slower on mobile)
-    src = QgsVectorLayer(os.path.join(OUT, "parcel.geojson"), "p", "ogr")
-    assert src.isValid()
-    from qgis.core import QgsVectorFileWriter, QgsCoordinateTransformContext
-    o = QgsVectorFileWriter.SaveVectorOptions()
-    o.driverName = "GPKG"
-    o.layerName = "parcel"
-    err = QgsVectorFileWriter.writeAsVectorFormatV3(src, os.path.join(OUT, "parcel.gpkg"),
-                                                    QgsCoordinateTransformContext(), o)
-    assert err[0] == QgsVectorFileWriter.NoError, err
-    os.remove(os.path.join(OUT, "parcel.geojson"))
+    from osgeo import gdal
+    gdal.UseExceptions()
+    ds = gdal.VectorTranslate(os.path.join(OUT, "parcel.gpkg"), os.path.join(SITE_DIR, "parcel.geojson"),
+                              format="GPKG", layerName="parcel", datasetCreationOptions=["VERSION=1.2"])
+    ds = None
 
 
-def contour_layer(name, title, minor_w, index_w, max_scale=0):
+def contour_layer(OUT, name, title, minor_w, index_w, max_scale=0):
     lyr = QgsVectorLayer(f"{OUT}/contours.gpkg|layername={name}", title, "ogr")
     assert lyr.isValid(), name
     root = QgsRuleBasedRenderer.Rule(None)
@@ -60,7 +64,9 @@ def contour_layer(name, title, minor_w, index_w, max_scale=0):
     pal.isExpression = True
     pal.placement = Qgis.LabelPlacement.Line
     tf = QgsTextFormat()
-    tf.setFont(QFont("Sans", 8, QFont.Weight.Bold))
+    font = QFont("Sans", 8)
+    font.setBold(True)  # works on Qt5 (QGIS 3.x) and Qt6 (QGIS 4.x)
+    tf.setFont(font)
     tf.setSize(8)
     tf.setColor(QColor("#fff4dc"))
     buf = QgsTextBufferSettings()
@@ -81,22 +87,31 @@ def contour_layer(name, title, minor_w, index_w, max_scale=0):
     return lyr
 
 
-def main():
+def add(project_dir, site_dir, label):
+    PROJ_DIR, SITE_DIR = os.path.abspath(project_dir), os.path.abspath(site_dir)
+    QGZ = os.path.join(PROJ_DIR, PROJECT_FILE)
+    OUT = os.path.join(PROJ_DIR, "site")
+    with open(os.path.join(SITE_DIR, "site.json"), encoding="utf-8") as f:
+        info = json.load(f)
     proj = QgsProject.instance()
-    assert proj.read(QGZ), "cannot read project"
-    copy_data()
+    proj.clear()
+    if not proj.read(QGZ):
+        raise SystemExit(f"cannot read {QGZ}")
+    if any(l.name().startswith("Parcel ") for l in proj.mapLayers().values()):
+        raise SystemExit(f"{QGZ} already has a site; build a fresh project for another site")
+    copy_data(SITE_DIR, OUT)
     tree = proj.layerTreeRoot()
 
     # --- rasters
     img = QgsRasterLayer(f"{OUT}/imagery.tif", "Aerial imagery (offline, USGS/NAIP)")
-    hs = QgsRasterLayer(f"{OUT}/hillshade.tif", "Hillshade (lidar 2022)")
-    dem = QgsRasterLayer(f"{OUT}/dem_ft.tif", "DEM (ft, lidar 2022)")
+    hs = QgsRasterLayer(f"{OUT}/hillshade.tif", "Hillshade (USGS lidar)")
+    dem = QgsRasterLayer(f"{OUT}/dem_ft.tif", "DEM (ft, USGS lidar)")
     for r in (img, hs, dem):
         assert r.isValid(), r.name()
     hs.setOpacity(0.35)
 
     # --- parcel
-    parcel = QgsVectorLayer(f"{OUT}/parcel.gpkg|layername=parcel", f"Parcel {LABEL}", "ogr")
+    parcel = QgsVectorLayer(f"{OUT}/parcel.gpkg|layername=parcel", f"Parcel {label}", "ogr")
     assert parcel.isValid()
     fill = QgsFillSymbol.createSimple({"color": "0,0,0,0", "outline_color": "#ffef3a",
                                        "outline_width": "0.9", "outline_width_unit": "MM"})
@@ -105,9 +120,13 @@ def main():
     fill.insertSymbolLayer(0, halo_sym.symbolLayer(0).clone())  # keep halo_sym alive while cloning
     parcel.renderer().setSymbol(fill)
     parcel.setReadOnly(True)
+    # search: typing the APN (or part of it) in QField's search bar finds the parcel
+    # (both "027-310-011" and "027310011" match; concat() never turns the label NULL)
+    parcel.setDisplayExpression(
+        "concat('APN ', \"apn\", ' (', replace(\"apn\", '-', ''), ') - ', \"acres\", ' ac')")
 
-    c5 = contour_layer("contours_5ft", "Contours 5 ft (index 25 ft)", 0.25, 0.6)
-    c2 = contour_layer("contours_2ft", "Contours 2 ft (zoom in, index 10 ft)", 0.18, 0.45, max_scale=2500)
+    c5 = contour_layer(OUT, "contours_5ft", "Contours 5 ft (index 25 ft)", 0.25, 0.6)
+    c2 = contour_layer(OUT, "contours_2ft", "Contours 2 ft (zoom in, index 10 ft)", 0.18, 0.45, max_scale=2500)
 
     # add without auto-placement, then order explicitly: data layers stay on top
     for lyr in (parcel, c2, c5, hs, dem, img):
@@ -119,6 +138,10 @@ def main():
     tree.findLayer(dem.id()).setItemVisibilityChecked(False)
     tree.findLayer(c2.id()).setItemVisibilityChecked(False)
     osm_node.setItemVisibilityChecked(False)  # offline-first; turn on when you have signal
+    # keep search results clean: only the parcel and the survey layers are searchable
+    for lyr in (c2, c5, hs, img, dem, osm_node.layer()):
+        set_searchable(lyr, False)
+    set_searchable(parcel, True)
 
     # --- ground elevation (lidar) on observations
     obs = next(l for l in proj.mapLayers().values() if l.name().startswith("Observations"))
@@ -129,7 +152,7 @@ def main():
     obs.setFieldAlias(i, "Ground elevation (ft, lidar)")
     obs.setDefaultValueDefinition(i, QgsDefaultValue(
         f"round(raster_value('{dem.id()}', 1, transform($geometry, layer_property(@layer, 'crs'), "
-        f"'EPSG:26910')), 1)", True))
+        f"'{dem.crs().authid()}')), 1)", True))
     cfg = obs.editFormConfig()
     cfg.setReadOnly(i, True)
     auto = next(c for c in cfg.tabs() if c.name().startswith("Auto"))
@@ -141,17 +164,8 @@ def main():
     ext = QgsCoordinateTransform(parcel.crs(), proj.crs(), proj).transformBoundingBox(parcel.extent())
     ext.scale(2.2)
     proj.viewSettings().setDefaultViewExtent(QgsReferencedRectangle(ext, proj.crs()))
-    proj.setTitle(f"Field survey – APN {LABEL}")
+    proj.setTitle(f"Field survey – APN {label}")
 
-    assert proj.write(QGZ), "write failed"
-    print("updated", QGZ)
-
-
-if __name__ == "__main__":
-    QgsApplication.setPrefixPath("/app", True)
-    app = QgsApplication([], False)
-    app.initQgis()
-    try:
-        main()
-    finally:
-        app.exitQgis()
+    if not proj.write(QGZ):
+        raise SystemExit("project write failed")
+    return QGZ

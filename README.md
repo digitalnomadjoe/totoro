@@ -1,42 +1,63 @@
 # totoro
 
-Offline field-mapping kit built on free tools: **QGIS** on the desktop and **QField** on the phone.
+Turn a parcel number (APN) into an **offline field map** for the free [QField](https://qfield.org) phone app,
+using free tools (QGIS) and public US data.
 
-`projects/field_survey/` is a ready-to-use QField project for one site (Shasta County, CA, APN 027-310-011-000, 9.64 ac):
+`pipeline.py run --apn <APN> --county <county>` builds `projects/<county>_<apn>/`, a QField project with:
 
 | Layer | What it is |
 |---|---|
-| Observations (points) | category, name, notes, 2 photos; auto ID, timestamp, GPS accuracy/altitude, and ground elevation from lidar |
+| Observations (points) | category, name, notes, 2 photos; automatic ID, time, GPS accuracy/altitude, and ground elevation from lidar |
 | Lines / Areas | category, notes, photo; length (m) / area (m²) computed automatically |
 | GPS tracks | for QField's track recording |
-| Parcel | assessor parcel outline (Shasta County OpenData) |
-| Contours | 5 ft (index 25 ft) and 2 ft (index 10 ft, shown when zoomed in), from USGS 3DEP 1 m lidar (2022, NAVD88) |
-| Basemap | USGS National Map orthoimagery (NAIP-based, 1 m) + lidar hillshade, stored in the project: works with no signal |
+| Parcel | assessor parcel outline (APN, county, acres; no owner names or addresses) |
+| Contours | 5 ft (labelled every 25 ft) and 2 ft (shown when zoomed in), from USGS 3DEP 1 m lidar |
+| Basemap | USGS orthoimagery + lidar hillshade, stored in the project: works with no signal |
 
-## Use it on a phone
-Install QField, copy the whole `projects/field_survey/` folder to the device (zip → Files/iCloud/Drive → open in QField), open `field_survey.qgz`.
+Example included: `projects/shasta_027310011000/` (Shasta County, CA, APN 027-310-011-000, 9.6 ac).
+The same APN also exists in Butte County; the pipeline asks for `--county` when that happens.
 
-## Desktop (Linux)
+## Quick start (Windows, PowerShell)
+New to all this? Do just these, then let Claude walk you through the rest:
 ```
-./setup.sh                                          # installs QGIS from Flathub into ./flatpak (~4 GB)
-./qgis.sh projects/field_survey/field_survey.qgz    # QGIS profile kept in ./qgis-profile
+winget install --id Git.Git -e --source winget
+irm https://claude.ai/install.ps1 | iex        # Claude Code (needs a Claude Pro plan or higher)
+```
+Open a **new** PowerShell window, then:
+```
+git clone https://github.com/digitalnomadjoe/totoro
+cd totoro
+claude
+```
+and say **"help me set up"**. Claude follows [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md) (QGIS, GitHub,
+QField, optional MemPalace and Node.js) and [docs/PHONE.md](docs/PHONE.md) (getting maps onto the phone).
+
+Already have QGIS 4.4? Build and check a test map:
+```
+.\qgis-python.cmd pipeline.py run --apn 027-310-011-000 --county shasta --name test_quick
+.\qgis-python.cmd pipeline.py check projects\test_quick
 ```
 
-## Rebuild / new site
-- `build_project.py <out_dir>`: empty survey project (GeoPackage + forms). Refuses to overwrite existing data.
-- `prep_site.sh <data_dir> <xmin ymin xmax ymax>` (EPSG:26910): lidar DEM → contours (ft) + hillshade, plus orthoimagery.
-  `data_dir` must contain `parcel.geojson`. The two lidar tile names for this area are hard-coded.
-- `add_site.py <project_dir> <data_dir> <label>`: copies site data into the project and adds styled layers.
+## Linux
+`./setup.sh` installs QGIS (Flatpak) into `./flatpak`; then `./qgis-python.sh pipeline.py ...`;
+`./qgis.sh <project.qgz>` opens the desktop app. Remove it all with `rm -rf flatpak qgis-profile ~/.var/app/org.qgis.qgis`.
 
-Run the Python scripts with QGIS's Python, e.g.
-`FLATPAK_USER_DIR=$PWD/flatpak flatpak --user run --filesystem=$PWD --command=sh org.qgis.qgis -c "PYTHONPATH=/app/share/qgis/python QT_QPA_PLATFORM=offscreen python3 build_project.py projects/new_site"`
+## Commands
+```
+pipeline.py run --apn A --county C [--name N] [--dem-buffer 500] [--imagery-margin 750]
+pipeline.py check projects/N       # layers load, paths relative, search set up, no username, elevation == DEM
+pipeline.py scrub                  # strip the username QGIS writes into .qgz files (before every commit)
+pipeline.py counties               # known county parcel services (totoro/counties.json)
+pipeline.py parcel | prep | build | add-site   # single steps (see --help)
+```
+Tested on QGIS 4.4 (Qt6) and 3.28 (Qt5) on Linux. Windows uses the same Python code through `qgis-python.cmd`.
+
+## Phone
+QField with the free QFieldCloud plan: `uv run tools/cloud.py login` (once, in your own window) then
+`uv run tools/cloud.py upload projects/<name>`. Or ArcGIS Field Maps. Details: [docs/PHONE.md](docs/PHONE.md).
+On the phone, search the parcel by APN (with or without dashes) and your observations by name or category.
 
 ## Data sources
-All public: Shasta County GIS parcels; USGS 3DEP lidar (CA_NorthernCA_B22); USGS The National Map orthoimagery.
-Parcel lines are not survey-accurate. The same APN number also exists in Butte County; this site is the Shasta one.
-
-## Before committing
-`python3 scrub_qgz.py projects/field_survey/field_survey.qgz` removes the username QGIS stamps into the project file on every save.
-
-## Delete the local install
-`rm -rf flatpak qgis-profile ~/.var/app/org.qgis.qgis`
+Parcels: county GIS services listed in `totoro/counties.json` (not survey-accurate).
+Elevation: USGS 3DEP 1 m lidar (newest project covering the area). Imagery: USGS The National Map
+orthoimagery. All US public domain; the pipeline covers the US only.

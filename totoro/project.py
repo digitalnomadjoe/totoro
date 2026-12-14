@@ -1,16 +1,12 @@
-"""Build a QField-ready QGIS project: points+photos, lines, areas, GPS tracks.
+"""Build an empty QField-ready QGIS project: observations (points + photos), lines, areas, GPS tracks.
 
-Run inside the QGIS flatpak:
-  See README.md ("Run the Python scripts with QGIS's Python") for the exact command:
-    python3 build_project.py <out_dir>
-
-Writes <out_dir>/field_survey.qgz + field_survey.gpkg + DCIM/ (photo folder).
+build(out_dir) writes <out_dir>/field_survey.qgz + field_survey.gpkg + DCIM/ (photo folder).
+Call totoro.qgisenv.start_qgis() first.
 """
 import os
-import sys
 
 from qgis.core import (
-    QgsApplication, QgsProject, QgsVectorLayer, QgsRasterLayer, QgsField,
+    Qgis, QgsProject, QgsVectorLayer, QgsRasterLayer, QgsField,
     QgsFields, QgsVectorFileWriter, QgsCoordinateReferenceSystem,
     QgsCoordinateTransformContext, QgsWkbTypes, QgsEditorWidgetSetup,
     QgsDefaultValue, QgsFieldConstraints, QgsEditFormConfig,
@@ -19,10 +15,8 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtGui import QColor
 
-OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
-                      os.path.join(os.path.dirname(__file__), "projects", "field_survey"))
-GPKG = os.path.join(OUT, "field_survey.gpkg")
-QGZ = os.path.join(OUT, "field_survey.qgz")
+PROJECT_FILE = "field_survey.qgz"
+DATA_FILE = "field_survey.gpkg"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 # Common attributes on every layer. (name, type, alias)
@@ -71,8 +65,10 @@ def make_fields(spec):
     return f
 
 
-def write_layers():
+def write_layers(OUT, GPKG):
     os.makedirs(os.path.join(OUT, "DCIM"), exist_ok=True)
+    # keep the (empty) photo folder in git so the project folder is complete when cloned
+    open(os.path.join(OUT, "DCIM", ".gitkeep"), "a").close()
     if os.path.exists(GPKG):
         raise SystemExit(f"{GPKG} exists; refusing to overwrite collected data")
     ctx = QgsCoordinateTransformContext()
@@ -80,6 +76,7 @@ def write_layers():
     for lname, spec in LAYERS.items():
         opts = QgsVectorFileWriter.SaveVectorOptions()
         opts.driverName = "GPKG"
+        opts.datasourceOptions = ["VERSION=1.2"]  # GeoPackage 1.2: readable by older QGIS/QField
         opts.layerName = lname
         opts.actionOnExistingFile = (QgsVectorFileWriter.CreateOrOverwriteFile if first
                                      else QgsVectorFileWriter.CreateOrOverwriteLayer)
@@ -167,7 +164,15 @@ def configure(layer, lname, spec):
     root.addChildElement(auto)
     layer.setEditFormConfig(cfg)
 
-    layer.setDisplayExpression("coalesce(\"name\", \"category\", 'unnamed')")
+    # QField's search bar matches this label: include name AND category so either finds the feature
+    layer.setDisplayExpression("concat(coalesce(\"name\", 'unnamed'), ' - ', coalesce(\"category\", ''))")
+    # photo paths would match searches like "jpg"; hide them from QField's per-layer search (QGIS 3.34+)
+    flags = getattr(Qgis, "FieldConfigurationFlag", None)
+    if flags is not None and hasattr(layer, "setFieldConfigurationFlag"):
+        for f in ("photo", "photo2"):
+            i = layer.fields().indexOf(f)
+            if i >= 0:
+                layer.setFieldConfigurationFlag(i, flags.NotSearchable, True)
 
     # Style
     sym = layer.renderer().symbol()
@@ -180,8 +185,11 @@ def configure(layer, lname, spec):
         sym.symbolLayer(0).setWidth(0.9)
 
 
-def main():
-    write_layers()
+def build(out_dir):
+    OUT = os.path.abspath(out_dir)
+    GPKG = os.path.join(OUT, DATA_FILE)
+    QGZ = os.path.join(OUT, PROJECT_FILE)
+    write_layers(OUT, GPKG)
     proj = QgsProject.instance()
     proj.clear()
     proj.setTitle("Field survey")
@@ -206,14 +214,4 @@ def main():
     proj.writeEntryBool("Paths", "/Absolute", False)  # relative paths → portable
     if not proj.write(QGZ):
         raise SystemExit("project write failed")
-    print("wrote", QGZ)
-
-
-if __name__ == "__main__":
-    QgsApplication.setPrefixPath("/app", True)
-    app = QgsApplication([], False)
-    app.initQgis()
-    try:
-        main()
-    finally:
-        app.exitQgis()
+    return QGZ

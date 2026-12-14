@@ -1,0 +1,21 @@
+{
+  "_comment": "Public parcel services (ArcGIS REST layers that support f=geojson). apn_format: 'digits' = 027310011000, 'dashed' = 027-310-011-000. Add a county by adding an entry here; test with: pipeline.py parcel --apn <known apn> --county <key>",
+  "shasta": {
+    "name": "Shasta County, CA",
+    "url": "https://gis.shastacounty.gov/arcgis/rest/services/OpenData/Parcels/MapServer/0",
+    "field": "ASMT",
+    "apn_format": "digits"
+  },
+  "butte": {
+    "name": "Butte County, CA",
+    "url": "https://services.arcgis.com/3t3QfTXFRFX44zo8/arcgis/rest/services/Butte_County_Parcel_Public_Data/FeatureServer/0",
+    "field": "APN",
+    "apn_format": "dashed"
+  },
+  "placer": {
+    "name": "Placer County, CA",
+    "url": "https://services9.arcgis.com/NENkjkswKTzMfG3A/arcgis/rest/services/County_Parcels_-_Public_View/FeatureServer/0",
+    "field": "Asmt",
+    "apn_format": "digits"
+  }
+}

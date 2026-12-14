@@ -3,7 +3,7 @@ flatpak/
 qgis-profile/
 *.log
 __pycache__/
-# intermediate site data (regenerate with prep_site.sh); keep the parcel outline
+# intermediate site data (regenerate with: pipeline.py prep); keep the parcel outline
 data/**/*.tif
 data/**/*.gpkg
 data/**/*.aux.xml
@@ -13,3 +13,23 @@ data/**/*.aux.xml
 *.qgs~
 *.gpkg-wal
 *.gpkg-shm
+# MemPalace (local AI memory) writes these into the repo root
+mempalace.yaml
+entities.json
+.mempalace/
+# Node / three.js experiments
+node_modules/
+dist/
+# Python
+*.pyc
+.venv/
+# throwaway test builds
+projects/test_*/
+data/test_*/
+# the user's private notes and any credentials (never commit)
+.local/
+.env
+*.arcgisprofile
+*credentials*
+# QFieldCloud downloads of field data (cloud.py download)
+downloads/

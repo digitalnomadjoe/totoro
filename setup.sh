@@ -5,4 +5,4 @@ D="$(cd "$(dirname "$0")" && pwd)"
 export FLATPAK_USER_DIR="$D/flatpak"
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak --user install -y --noninteractive flathub org.qgis.qgis//stable
-echo "QGIS installed. Launch with ./qgis.sh projects/field_survey/field_survey.qgz"
+echo "QGIS installed. Try: ./qgis-python.sh pipeline.py counties   |  desktop app: ./qgis.sh projects/<name>/field_survey.qgz"
